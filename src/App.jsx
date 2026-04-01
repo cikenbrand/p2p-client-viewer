@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
 // Default: production signaling. Override with VITE_SIGNAL_URL for local dev (e.g. http://localhost:3001).
-const SIGNAL_URL = import.meta.env.VITE_SIGNAL_URL ?? 'https://live.deepstrim.com';
+const SIGNAL_URL = import.meta.env.VITE_SIGNAL_URL ?? 'https://live.deepstrim.com:3001';
 
 // One shared client for the whole app. React Strict Mode remounts effects in dev;
 // creating + disconnecting a socket in cleanup aborts the WebSocket mid-handshake

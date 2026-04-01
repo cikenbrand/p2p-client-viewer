@@ -1,0 +1,10 @@
+# Example: build with a signaling URL (Vite embeds this at image build time)
+services:
+  p2pviewer:
+    build:
+      context: .
+      args:
+        VITE_SIGNAL_URL: ${VITE_SIGNAL_URL:-https://live.deepstrim.com}
+    ports:
+      - "8080:80"
+    restart: unless-stopped

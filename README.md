@@ -61,19 +61,36 @@ npm run preview
 
 ## Docker
 
-Build (optional: set signaling URL at **build** time; it is compiled into the bundle):
+Vite reads **`VITE_*` only at build time** (`npm run build`). The value is **compiled into the JS bundle**. Changing env on **`docker run`** does **not** change it unless you **rebuild** the image.
+
+### Set the signaling URL when building (Linux or any host)
+
+Default in the Dockerfile is **`https://live.deepstrim.com`**. Override with a **build-arg**:
 
 ```bash
-docker build -t p2pviewer:latest .
+docker build -t p2pviewer:latest --build-arg VITE_SIGNAL_URL=https://signal.example.com .
 ```
 
-With an explicit signaling URL:
+### docker compose
+
+From the project root, either export once:
 
 ```bash
-docker build -t p2pviewer:latest --build-arg VITE_SIGNAL_URL=https://live.deepstrim.com .
+export VITE_SIGNAL_URL=https://live.deepstrim.com
+docker compose build --no-cache
+docker compose up -d
 ```
 
-Run:
+Or pass for a single build:
+
+```bash
+VITE_SIGNAL_URL=https://signal.example.com docker compose build --no-cache
+docker compose up -d
+```
+
+`docker-compose.yml` uses `VITE_SIGNAL_URL` from the environment (default **`https://live.deepstrim.com`**).
+
+### Run
 
 ```bash
 docker run --rm -p 8080:80 p2pviewer:latest
@@ -82,6 +99,10 @@ docker run --rm -p 8080:80 p2pviewer:latest
 Open **`http://localhost:8080/?room=YOUR_ROOM`**.
 
 The image serves the built app with **nginx** on port **80** inside the container; map it to any host port you need.
+
+### If you need a different URL per deploy without rebuilding
+
+You would need a **runtime** config (e.g. `config.js` generated at container start, or a small API that serves the URL). That is not in this repo; the standard approach is **one build arg per environment** (staging vs production image).
 
 ## Signaling
 
