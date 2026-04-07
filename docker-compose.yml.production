@@ -1,0 +1,21 @@
+services:
+  web-viewer:
+    build:
+      context: .
+      args:
+        - VITE_SIGNAL_URL=https://live.deepstrim.com:3001
+    container_name: deepstrim-client-viewer
+    restart: unless-stopped
+    ports:
+      - "3002:80"
+    environment:
+      - NODE_ENV=production
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
