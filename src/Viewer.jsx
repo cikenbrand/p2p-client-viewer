@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { disconnectSharedSocket, getSharedSocket } from './signaling.js';
+import { buildIceServers, shouldSendLocalIceCandidate } from './webrtc.js';
 
 function gridDims(count) {
   if (count <= 0) return { cols: 1, rows: 1 };
@@ -395,7 +396,7 @@ function createPeer(socket, roomId, broadcastTo, ctx) {
   };
 
   const pc = new RTCPeerConnection({
-    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+    iceServers: buildIceServers(),
     bundlePolicy: 'max-bundle',
     rtcpMuxPolicy: 'require',
   });
@@ -421,9 +422,9 @@ function createPeer(socket, roomId, broadcastTo, ctx) {
   };
 
   pc.onicecandidate = (e) => {
-    if (e.candidate) {
-      socket.emit('ice-candidate', icePayload(e.candidate));
-    }
+    if (!e.candidate) return;
+    if (!shouldSendLocalIceCandidate(e.candidate)) return;
+    socket.emit('ice-candidate', icePayload(e.candidate));
   };
 
   pc.onconnectionstatechange = () => {

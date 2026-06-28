@@ -29,7 +29,7 @@ Create a `.env.local` in the project root (ignored by git) if you need to overri
 VITE_SIGNAL_URL=http://localhost:3001
 ```
 
-If unset, the app defaults to **`https://live.deepstrim.com`**.
+If unset, the app defaults to **`https://live.deepstrim.com:3001`**.
 
 After changing env files, **restart** the Vite dev server.
 
@@ -65,7 +65,7 @@ Vite reads **`VITE_*` only at build time** (`npm run build`). The value is **com
 
 ### Set the signaling URL when building (Linux or any host)
 
-Default in the Dockerfile is **`https://live.deepstrim.com`**. Override with a **build-arg**:
+Default in the Dockerfile is **`https://live.deepstrim.com:3001`**. Override with a **build-arg**:
 
 ```bash
 docker build -t p2pviewer:latest --build-arg VITE_SIGNAL_URL=https://signal.example.com .
@@ -76,7 +76,7 @@ docker build -t p2pviewer:latest --build-arg VITE_SIGNAL_URL=https://signal.exam
 From the project root, either export once:
 
 ```bash
-export VITE_SIGNAL_URL=https://live.deepstrim.com
+export VITE_SIGNAL_URL=https://live.deepstrim.com:3001
 docker compose build --no-cache
 docker compose up -d
 ```
@@ -88,7 +88,7 @@ VITE_SIGNAL_URL=https://signal.example.com docker compose build --no-cache
 docker compose up -d
 ```
 
-`docker-compose.yml` uses `VITE_SIGNAL_URL` from the environment (default **`https://live.deepstrim.com`**).
+`docker-compose.yml` uses `VITE_SIGNAL_URL` from the environment (default **`https://live.deepstrim.com:3001`**).
 
 ### Run
 

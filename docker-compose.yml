@@ -5,6 +5,10 @@ services:
       context: .
       args:
         VITE_SIGNAL_URL: ${VITE_SIGNAL_URL:-https://live.deepstrim.com:3001}
+        VITE_TURN_URL: ${VITE_TURN_URL:-}
+        VITE_TURN_USERNAME: ${VITE_TURN_USERNAME:-}
+        VITE_TURN_CREDENTIAL: ${VITE_TURN_CREDENTIAL:-}
+        VITE_ICE_SERVERS: ${VITE_ICE_SERVERS:-}
     ports:
       - "8080:80"
     restart: unless-stopped
