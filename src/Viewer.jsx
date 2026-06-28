@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { disconnectSharedSocket, getSharedSocket } from './signaling.js';
-import { buildIceServers, shouldSendLocalIceCandidate } from './webrtc.js';
+import { disconnectSharedSocket, getSharedSocket, joinRoomAndRequestOffer, OFFER_REQUEST_INTERVAL_MS, rejoinAndRequestOffer } from './signaling.js';
+import { buildPeerConnectionConfig, fetchIceServers, resetIceServersCache, shouldSendLocalIceCandidate } from './webrtc.js';
 
 function gridDims(count) {
   if (count <= 0) return { cols: 1, rows: 1 };
@@ -143,17 +143,21 @@ export default function Viewer() {
     const socket = getSharedSocket();
     socketRef.current = socket;
     pendingIceRef.current = [];
+    resetIceServersCache();
+    fetchIceServers().catch(() => {});
     const flushPendingIce = async (pc) => {
       const queued = pendingIceRef.current.splice(0);
       for (const c of queued) {
         try {
           await pc.addIceCandidate(new RTCIceCandidate(c));
-        } catch {}
+        } catch (err) {
+          console.warn('[viewer] flush addIceCandidate failed', err, c);
+        }
       }
     };
     const onConnect = () => {
-      setStatus('Connected to signaling...');
-      socket.emit('join-room', roomId);
+      setStatus('Connected to signaling…');
+      joinRoomAndRequestOffer(socket, roomId);
     };
     const onOffer = async (payload) => {
       const offer = payload?.offer ?? payload;
@@ -168,6 +172,15 @@ export default function Viewer() {
       setAudioTrackCount(0);
       if (audioRef.current) audioRef.current.srcObject = null;
 
+      let iceServers;
+      try {
+        setStatus('Fetching TURN credentials…');
+        iceServers = await fetchIceServers();
+      } catch (err) {
+        setStatus(`TURN error: ${err?.message ?? String(err)}`);
+        return;
+      }
+
       const pc = createPeer(socket, roomId, from, {
         audioRef,
         audioTracksRef,
@@ -175,6 +188,7 @@ export default function Viewer() {
         setAudioTrackCount,
         setViewState,
         suppressNoStreamRef,
+        iceServers,
       });
       peerRef.current = pc;
       await pc.setRemoteDescription(new RTCSessionDescription(offer));
@@ -193,14 +207,20 @@ export default function Viewer() {
     const onIceCandidate = async ({ candidate }) => {
       if (!candidate) return;
       const pc = peerRef.current;
-      if (!pc) return;
-      if (!pc.remoteDescription) {
+      // Queue until the peer exists AND has a remote description. The offer
+      // handler awaits a TURN-credentials fetch before creating the peer, so the
+      // broadcaster's first (often only) candidates can arrive while pc is still
+      // null. Dropping them leaves Chromium with no remote candidates and ICE
+      // stuck at "new" (Firefox survives via peer-reflexive discovery).
+      if (!pc || !pc.remoteDescription) {
         pendingIceRef.current.push(candidate);
         return;
       }
       try {
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
-      } catch {}
+      } catch (err) {
+        console.warn('[viewer] addIceCandidate failed', err, candidate);
+      }
     };
     const onDisconnect = (reason) => {
       setStatus(`Disconnected: ${reason}`);
@@ -219,8 +239,8 @@ export default function Viewer() {
     socket.on('ice-candidate', onIceCandidate);
     socket.on('disconnect', onDisconnect);
     if (socket.connected) {
-      setStatus('Connected to signaling...');
-      socket.emit('join-room', roomId);
+      setStatus('Connected to signaling…');
+      joinRoomAndRequestOffer(socket, roomId);
     }
     return () => {
       socket.off('connect', onConnect);
@@ -229,6 +249,7 @@ export default function Viewer() {
       socket.off('ice-candidate', onIceCandidate);
       socket.off('disconnect', onDisconnect);
       suppressNoStreamRef.current = true;
+      resetIceServersCache();
       peerRef.current?.close();
       peerRef.current = null;
       pendingIceRef.current = [];
@@ -241,6 +262,40 @@ export default function Viewer() {
       });
     };
   }, [roomId]);
+
+  useEffect(() => {
+    if (viewState !== 'waiting' || !roomId) return;
+    const socket = socketRef.current;
+    if (!socket) return;
+
+    setStatus((s) =>
+      s.startsWith('Connected to signaling') ? 'Waiting for broadcaster…' : s,
+    );
+
+    const intervalId = setInterval(() => {
+      // Re-joining the room makes the broadcaster tear down and recreate this
+      // viewer's peer. Only do that when there's no peer yet or the previous one
+      // died — never while it's still negotiating (relay/TURN handshakes
+      // routinely take longer than this interval) or already connected.
+      const pc = peerRef.current;
+      if (pc) {
+        const cs = pc.connectionState;
+        if (cs === 'new' || cs === 'connecting' || cs === 'connected') return;
+      }
+      rejoinAndRequestOffer(socket, roomId);
+      setStatus('Requesting stream from broadcaster…');
+    }, OFFER_REQUEST_INTERVAL_MS);
+
+    return () => clearInterval(intervalId);
+  }, [viewState, roomId]);
+
+  const handleRetryOffer = () => {
+    const socket = socketRef.current;
+    if (!socket || !roomId) return;
+    setViewState('waiting');
+    setStatus('Requesting stream from broadcaster…');
+    rejoinAndRequestOffer(socket, roomId);
+  };
 
   useEffect(() => {
     const onUnload = () => {
@@ -339,8 +394,16 @@ export default function Viewer() {
             <p className="viewer__room">Room: {roomId}</p>
             <p className="viewer__status">{status}</p>
             <p className="viewer__hint">
-              Broadcaster must use the same room id and send an offer after you connect.
+              If the stream is already live in OBS, it should connect automatically. You can
+              also tap Retry below — no need to restart OBS.
             </p>
+            <button
+              type="button"
+              className="viewer__ctrlBtn mt-3"
+              onClick={handleRetryOffer}
+            >
+              Retry connection
+            </button>
           </div>
         </div>
       )}
@@ -384,8 +447,15 @@ function applyReceiverLowLatency(pc) {
 }
 
 function createPeer(socket, roomId, broadcastTo, ctx) {
-  const { audioRef, audioTracksRef, setTiles, setAudioTrackCount, setViewState, suppressNoStreamRef } =
-    ctx;
+  const {
+    audioRef,
+    audioTracksRef,
+    setTiles,
+    setAudioTrackCount,
+    setViewState,
+    suppressNoStreamRef,
+    iceServers,
+  } = ctx;
 
   const icePayload = (candidate) => {
     const payload = { roomId, candidate };
@@ -395,11 +465,7 @@ function createPeer(socket, roomId, broadcastTo, ctx) {
     return payload;
   };
 
-  const pc = new RTCPeerConnection({
-    iceServers: buildIceServers(),
-    bundlePolicy: 'max-bundle',
-    rtcpMuxPolicy: 'require',
-  });
+  const pc = new RTCPeerConnection(buildPeerConnectionConfig(iceServers));
 
   const markNoStream = () => {
     if (suppressNoStreamRef?.current) return;

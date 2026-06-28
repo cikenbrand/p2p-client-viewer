@@ -1,80 +1,27 @@
 import { useEffect, useState } from 'react';
 import { createSearchParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { probeRoomStreamAvailable } from './signaling.js';
 
 function watchSearch(room) {
   return { pathname: '/watch/', search: `?${createSearchParams({ room }).toString()}` };
 }
 
-function streamCheckErrorMessage(err) {
-  const raw = err?.message ?? String(err);
-  const msg = raw.toLowerCase();
-
-  if (msg === 'timeout') {
-    return 'No stream in this room. Check the room key or try again when the show is live.';
-  }
-
-  const looksLikeConnectionIssue =
-    msg.includes('websocket') ||
-    msg.includes('poll error') ||
-    msg.includes('xhr') ||
-    msg.includes('network') ||
-    msg.includes('econnrefused') ||
-    msg.includes('failed to fetch') ||
-    msg === 'connect_error';
-
-  if (looksLikeConnectionIssue) {
-    return 'Room not found. Check the room key and try again.';
-  }
-
-  return 'Something went wrong. Please try again.';
-}
-
 export default function Home() {
   const [roomKey, setRoomKey] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [streamError, setStreamError] = useState('');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
     const fromQuery = searchParams.get('room')?.trim();
     if (!fromQuery) return;
-
-    let cancelled = false;
-    setStreamError('');
     setRoomKey(fromQuery);
-    setChecking(true);
-    (async () => {
-      try {
-        await probeRoomStreamAvailable(fromQuery);
-        if (!cancelled) navigate(watchSearch(fromQuery), { replace: true });
-      } catch (err) {
-        if (!cancelled) setStreamError(streamCheckErrorMessage(err));
-      } finally {
-        if (!cancelled) setChecking(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+    navigate(watchSearch(fromQuery), { replace: true });
   }, [searchParams, navigate]);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     const key = roomKey.trim();
-    if (!key || checking) return;
-    setStreamError('');
-    setChecking(true);
-    try {
-      await probeRoomStreamAvailable(key);
-      navigate(watchSearch(key));
-    } catch (err) {
-      setStreamError(streamCheckErrorMessage(err));
-    } finally {
-      setChecking(false);
-    }
+    if (!key) return;
+    navigate(watchSearch(key));
   };
 
   return (
@@ -99,16 +46,11 @@ export default function Home() {
           <button
             type="submit"
             className="shrink-0 cursor-pointer rounded-lg border border-[var(--accent-border)] bg-[var(--accent-bg)] px-4 py-1.5 font-semibold text-[var(--accent)] [font:inherit] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
-            disabled={!roomKey.trim() || checking}
+            disabled={!roomKey.trim()}
           >
-            {checking ? 'Checking…' : 'Enter'}
+            Enter
           </button>
         </div>
-        {streamError ? (
-          <p className="m-0 text-sm leading-snug text-red-600 dark:text-red-400" role="alert">
-            {streamError}
-          </p>
-        ) : null}
       </form>
     </main>
   );

@@ -7,5 +7,13 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     host: true,
+    proxy: {
+      '/metered': {
+        target: 'https://cikenbrand.metered.live',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (path) => path.replace(/^\/metered/, ''),
+      },
+    },
   },
 })
