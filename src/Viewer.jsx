@@ -394,8 +394,7 @@ export default function Viewer() {
             <p className="viewer__room">Room: {roomId}</p>
             <p className="viewer__status">{status}</p>
             <p className="viewer__hint">
-              If the stream is already live in OBS, it should connect automatically. You can
-              also tap Retry below — no need to restart OBS.
+              If the stream is already live, it should connect automatically.
             </p>
             <button
               type="button"

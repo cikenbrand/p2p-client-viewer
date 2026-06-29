@@ -1,6 +1,8 @@
 import { io } from 'socket.io-client';
 
-export const SIGNAL_URL = 'https://live.deepstrim.com:3001';
+// Must match the signaling server the OBS broadcaster connects to. Set
+// VITE_SIGNAL_URL in .env (e.g. http://localhost:3001 for local testing).
+export const SIGNAL_URL = import.meta.env.VITE_SIGNAL_URL || 'http://localhost:3001';
 
 /** How often to re-ask OBS for an offer while waiting (ms). */
 export const OFFER_REQUEST_INTERVAL_MS = 4_000;
